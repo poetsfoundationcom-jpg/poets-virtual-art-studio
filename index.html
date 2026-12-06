@@ -20,7 +20,7 @@
 <input id="wallWidth" type="number" min="12" max="1000" step="1" placeholder="Example: 144">
 <div class="actions"><button class="secondary" id="markWall" type="button">Mark wall edges on photo</button><button class="secondary" id="clearWall" type="button">Clear wall marks</button></div><p class="field-note" id="calibrationNote">Enter the real wall width, then mark its left and right edges on your uploaded photo. This lets the preview scale against the visible wall rather than the whole photograph.</p>
 <label for="sizeSelect">Available size</label><select id="sizeSelect"><option value="">Loading available sizes…</option><option value="custom">Special Order Size</option></select><div id="customFields" class="hidden"><div class="sizegrid"><div><label for="customW">Width</label><input id="customW" type="number" min="1" placeholder="Width"></div><div><label for="customH">Height</label><input id="customH" type="number" min="1" placeholder="Height"></div></div><label for="unit">Measurement</label><select id="unit"><option>inches</option><option>centimeters</option></select><p class="small">Special-order dimensions are a request. Final availability, dimensions and pricing must be confirmed.</p></div><p class="field-note">Size Disclaimer: Dimensions shown in this room preview are approximate visual representations, not exact measurements. Actual finished dimensions may vary. Please confirm final measurements before ordering.</p>
-<label for="scale">Fine-tune preview size <span id="scaleValue">34%</span></label><input id="scale" type="range" min="10" max="75" value="34">
+<label for="scale">Fine-tune preview size</label><input id="scale" type="range" min="1" max="95" step="0.1" value="34"><p class="field-note" id="scaleValue" aria-live="polite">Select a size to see its dimensions here.</p>
 <label for="mediumSelect">Artwork presentation</label><select id="mediumSelect"><option value="canvas">Canvas / Canvas Artwork</option><option value="paper">Fine-Art Paper Print</option></select><p class="field-note">Choose the presentation type to see the relevant framing options. Confirm the actual artwork format in the Art Gallery listing.</p>
 <label>Frame</label><div class="actions"><button class="secondary" id="unframed" type="button" aria-pressed="true">Without Frame</button><button class="secondary" id="framed" type="button" aria-pressed="false">With Frame</button></div>
 <div id="frameOptions" class="hidden"><div class="subhead">Frame category</div><select id="frameCategory"><option value="wood">Wood</option><option value="metal">Metal / Contemporary</option><option value="traditional">Gold / Traditional</option><option value="floater">Canvas Floater</option></select><div class="subhead">Frame tone</div><select id="frameTone"><option value="light">Light</option><option value="medium">Medium</option><option value="dark">Dark</option></select><div class="subhead">Choose a frame style</div><div id="frameChoices" class="choice-grid"></div><p class="field-note">Frame sample images and profile dimensions are taken from FinerWorks where identified. The room rendering uses a dimensional bevel approximation; the final physical moulding must be confirmed against the selected FinerWorks SKU and size.</p></div>
@@ -34,25 +34,70 @@ const frameData={wood:{light:[['Natural Maple','#d7b98a','#f0dfbd'],['Light Waln
 function status(t,bad=false){$('catalogStatus').textContent=t;$('catalogStatus').classList.toggle('error',bad)}function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function productUrl(p){return `https://${CATALOG.domain}/products/${p.handle}`}
 function parseSize(s){
  const text=String(s||'').trim();
- // Accept common catalogue labels: 16 x 20, 16×20 in, 40 x 50 cm, 16\" x 20\".
- const m=text.match(/(\d+(?:\.\d+)?)\s*(?:\"|in(?:ches?)?\.?\s*)?\s*(?:x|×|by)\s*(\d+(?:\.\d+)?)(?:\s*(\"|in(?:ches?)?\.?|cm|mm))?/i);
+ // Accept common variant labels, including 16x20, 16 × 20 in, 16" x 20", 40 x 50 cm and labels with prefixes/suffixes.
+ const m=text.match(/(?:^|[^\d.])(\d+(?:\.\d+)?)\s*(?:in(?:ches?)?\.?|["″])?\s*(?:x|×|\*|by)\s*(\d+(?:\.\d+)?)(?:\s*(in(?:ches?)?\.?|["″]|cm|mm))?/i);
  if(!m)return null;
  let w=Number(m[1]),h=Number(m[2]);
- const unit=(m[3]||(/cm\b/i.test(text)?'cm':/mm\b/i.test(text)?'mm':'in')).toLowerCase();
+ const unit=(m[3]||(/\bcm\b/i.test(text)?'cm':/\bmm\b/i.test(text)?'mm':'in')).toLowerCase();
  if(unit==='cm') {w/=2.54;h/=2.54;} else if(unit==='mm'){w/=25.4;h/=25.4;}
+ if(!(w>0&&h>0))return null;
  return {w,h};
+}
+let selectedDimensions=null;
+function calibrationGeometry(){
+ const roomWidth=room.clientWidth||700;
+ const wallSpan=wallEdges.length===2?Math.abs(wallEdges[1]-wallEdges[0])*roomWidth/100:roomWidth;
+ const realWallWidth=Number($('wallWidth').value);
+ return {roomWidth,wallSpan,realWallWidth,calibrated:realWallWidth>0&&wallEdges.length===2&&wallSpan>0};
+}
+function showSizeReadout(pct){
+ const {roomWidth,wallSpan,realWallWidth,calibrated}=calibrationGeometry();
+ const ratio=selectedDimensions?selectedDimensions.w/selectedDimensions.h:1.5;
+ if(calibrated){
+   const shownW=(pct/100)*(roomWidth/wallSpan)*realWallWidth;
+   const shownH=shownW/ratio;
+   $('scaleValue').textContent=`Preview: ${shownW.toFixed(1)}″ × ${shownH.toFixed(1)}″  ·  ${pct.toFixed(1)}% of photo width`;
+ } else if(selectedDimensions){
+   const referenceWidth=24;
+   const referencePct=34;
+   const shownW=selectedDimensions.w*(pct/referencePct);
+   const shownH=shownW/ratio;
+   $('scaleValue').textContent=`Estimated preview: ${shownW.toFixed(1)}″ × ${shownH.toFixed(1)}″  ·  ${pct.toFixed(1)}% (uncalibrated)`;
+ } else {
+   $('scaleValue').textContent=`${pct.toFixed(1)}% of photo width · choose a size to show dimensions`;
+ }
+}
+function setArtworkWidth(pct){
+ const safePct=Math.max(1,Math.min(95,Number(pct)||1));
+ art.style.width=safePct+'%';
+ scale.value=String(safePct);
+ showSizeReadout(safePct);
 }
 function updateSizePreview(){
  const val=$('sizeSelect').value;let dims=null;
- if(val==='custom'){let w=Number($('customW').value),h=Number($('customH').value);if($('unit').value==='centimeters'){w/=2.54;h/=2.54;}if(w>0&&h>0)dims={w,h};}
- else dims=parseSize(val);
- const wallWidth=Number($('wallWidth').value),roomWidth=room.clientWidth||700;
- const wallSpan=wallEdges.length===2?Math.abs(wallEdges[1]-wallEdges[0])*roomWidth/100:roomWidth;
+ if(val==='custom'){
+   let w=Number($('customW').value),h=Number($('customH').value);
+   if($('unit').value==='centimeters'){w/=2.54;h/=2.54;}
+   if(w>0&&h>0)dims={w,h};
+ } else dims=parseSize(val);
+ selectedDimensions=dims;
  if(dims){
-   art.style.aspectRatio=`${dims.w}/${dims.h}`;
-   if(wallWidth>0){const pct=(wallSpan/roomWidth)*(dims.w/wallWidth)*100;const safePct=Math.max(1,Math.min(95,pct));art.style.width=safePct+'%';scale.value=safePct;$('scaleValue').textContent=`${safePct.toFixed(1)}%`;}
-   else {art.style.width='34%';scale.value=34;$('scaleValue').textContent='34%';}
- } else {art.style.aspectRatio='3/2';art.style.width='34%';scale.value=34;$('scaleValue').textContent='34%';$('calibrationNote').textContent='This size label does not contain readable width × height dimensions. Choose a listed size with dimensions or enter a special-order width and height.';}
+   art.style.aspectRatio=`${dims.w} / ${dims.h}`;
+   const {roomWidth,wallSpan,realWallWidth,calibrated}=calibrationGeometry();
+   // With calibration, map the selected physical width to the marked wall span.
+   // Without calibration, retain a visible relative-size preview using 24 inches as the reference width.
+   const pct=calibrated?(wallSpan/roomWidth)*(dims.w/realWallWidth)*100:(34*dims.w/24);
+   setArtworkWidth(pct);
+   $('calibrationNote').textContent=calibrated
+     ? `Calibrated against ${realWallWidth.toFixed(1)} inches of marked wall. The selected artwork width is scaled proportionally.`
+     : 'For true-to-wall sizing, enter the wall width and mark both wall edges. Until then, size changes are proportional estimates.';
+ } else {
+   art.style.aspectRatio='3 / 2';
+   setArtworkWidth(34);
+   $('calibrationNote').textContent=val==='custom'
+     ? 'Enter both width and height to preview this special-order size.'
+     : 'This catalogue size label could not be read as width × height. The artwork will remain at the default preview size until a readable size is selected.';
+ }
  if(frameOn){const selected=$('frameChoices').querySelector('[aria-pressed="true"]');if(selected){const items=frameData[$('frameCategory').value][$('frameTone').value];applyFrame(items[Number(selected.dataset.index)]);}}
 }
 function drawWallMarks(){const host=$('wallMarks');host.innerHTML=wallEdges.map((x,i)=>`<div style="position:absolute;left:${x}%;top:0;bottom:0;border-left:2px dashed #c49a50;z-index:5;pointer-events:none"><span style="position:absolute;top:8px;left:4px;background:#fffdf0;padding:2px 5px;font:11px Arial">${i===0?'Wall edge 1':'Wall edge 2'}</span></div>`).join('');}
@@ -90,6 +135,6 @@ function applyMat(){const m=$('matSelect').value,colors={snow:'#faf9f3',offwhite
 $('markWall').addEventListener('click',()=>{if(!photo.src){$('calibrationNote').textContent='Upload your room photo first, then mark the two visible wall edges.';return;}markingWall=true;wallEdges=[];$('calibrationNote').textContent='Click the left edge of the wall in the photo, then click the right edge. Use the same wall plane.';$('markWall').textContent='Click left wall edge…';drawWallMarks();});
 $('clearWall').addEventListener('click',()=>{wallEdges=[];markingWall=false;drawWallMarks();$('markWall').textContent='Mark wall edges on photo';$('calibrationNote').textContent='Wall marks cleared. Enter the real wall width and mark its two edges again for calibrated sizing.';updateSizePreview();});
 room.addEventListener('click',e=>{if(!markingWall)return;if(e.target===art||art.contains(e.target))return;const r=room.getBoundingClientRect(),x=Math.max(0,Math.min(100,(e.clientX-r.left)/r.width*100));wallEdges.push(x);if(wallEdges.length===1){$('markWall').textContent='Click right wall edge…';$('calibrationNote').textContent='Now click the right edge of that same wall.';}else{wallEdges.sort((a,b)=>a-b);markingWall=false;$('markWall').textContent='Redo wall edge marks';$('calibrationNote').textContent='Wall edges marked. Enter or adjust the wall width; artwork sizes will now scale against this marked span.';drawWallMarks();updateSizePreview();}});
-$('artSelect').addEventListener('change',e=>{const p=products.find(x=>x.handle===e.target.value);if(p)setProduct(p)});$('roomUpload').addEventListener('change',e=>{const f=e.target.files?.[0];if(!f)return;if(roomObjectUrl)URL.revokeObjectURL(roomObjectUrl);roomObjectUrl=URL.createObjectURL(f);photo.src=roomObjectUrl;photo.style.display='block';empty.classList.add('hidden');if(currentProduct)art.style.display='block'});scale.addEventListener('input',()=>{art.style.width=scale.value+'%';$('scaleValue').textContent=scale.value+'%'});$('sizeSelect').addEventListener('change',e=>{$('customFields').classList.toggle('hidden',e.target.value!=='custom');updateSizePreview()});['customW','customH','wallWidth','unit'].forEach(id=>$(id).addEventListener('input',updateSizePreview));$('unit').addEventListener('change',updateSizePreview);window.addEventListener('resize',()=>{if($('wallWidth').value)updateSizePreview()});$('framed').onclick=()=>setFrame(true);$('unframed').onclick=()=>setFrame(false);$('frameCategory').addEventListener('change',renderFrameChoices);$('frameTone').addEventListener('change',renderFrameChoices);$('mediumSelect').addEventListener('change',()=>{$('matOptions').classList.toggle('hidden',$('mediumSelect').value!=='paper');applyMat();if($('frameCategory').value==='floater'&&$('mediumSelect').value==='paper')$('frameCategory').value='wood';renderFrameChoices()});$('matSelect').addEventListener('change',applyMat);$('matWidth').addEventListener('change',applyMat);
-function position(x,y){art.style.left=x+'%';art.style.top=y+'%';art.style.transform='translate(-50%,-50%)'}function coords(e){const r=room.getBoundingClientRect();return{x:(e.clientX-r.left)/r.width*100,y:(e.clientY-r.top)/r.height*100}}art.addEventListener('pointerdown',e=>{if(!currentProduct)return;drag=coords(e);art.setPointerCapture(e.pointerId)});art.addEventListener('pointermove',e=>{if(!drag)return;const p=coords(e);position(Math.max(5,Math.min(95,p.x)),Math.max(5,Math.min(95,p.y)))});['pointerup','pointercancel','lostpointercapture'].forEach(n=>art.addEventListener(n,()=>drag=null));$('reset').onclick=()=>{position(50,29);scale.value=34;scale.dispatchEvent(new Event('input'));$('wallWidth').value='';wallEdges=[];markingWall=false;drawWallMarks();$('markWall').textContent='Mark wall edges on photo';$('calibrationNote').textContent='Enter the real wall width, then mark its left and right edges on your uploaded photo.';setFrame(false);$('matSelect').value='none';applyMat();updateSizePreview()};position(50,29);$('matOptions').classList.add('hidden');loadCollection();
+$('artSelect').addEventListener('change',e=>{const p=products.find(x=>x.handle===e.target.value);if(p)setProduct(p)});$('roomUpload').addEventListener('change',e=>{const f=e.target.files?.[0];if(!f)return;if(roomObjectUrl)URL.revokeObjectURL(roomObjectUrl);roomObjectUrl=URL.createObjectURL(f);photo.src=roomObjectUrl;photo.style.display='block';empty.classList.add('hidden');if(currentProduct)art.style.display='block';updateSizePreview()});scale.addEventListener('input',()=>{setArtworkWidth(scale.value)});$('sizeSelect').addEventListener('change',e=>{$('customFields').classList.toggle('hidden',e.target.value!=='custom');updateSizePreview()});['customW','customH','wallWidth','unit'].forEach(id=>$(id).addEventListener('input',updateSizePreview));$('unit').addEventListener('change',updateSizePreview);window.addEventListener('resize',()=>{if($('wallWidth').value)updateSizePreview()});$('framed').onclick=()=>setFrame(true);$('unframed').onclick=()=>setFrame(false);$('frameCategory').addEventListener('change',renderFrameChoices);$('frameTone').addEventListener('change',renderFrameChoices);$('mediumSelect').addEventListener('change',()=>{$('matOptions').classList.toggle('hidden',$('mediumSelect').value!=='paper');applyMat();if($('frameCategory').value==='floater'&&$('mediumSelect').value==='paper')$('frameCategory').value='wood';renderFrameChoices()});$('matSelect').addEventListener('change',applyMat);$('matWidth').addEventListener('change',applyMat);
+function position(x,y){art.style.left=x+'%';art.style.top=y+'%';art.style.transform='translate(-50%,-50%)'}function coords(e){const r=room.getBoundingClientRect();return{x:(e.clientX-r.left)/r.width*100,y:(e.clientY-r.top)/r.height*100}}art.addEventListener('pointerdown',e=>{if(!currentProduct)return;drag=coords(e);art.setPointerCapture(e.pointerId)});art.addEventListener('pointermove',e=>{if(!drag)return;const p=coords(e);position(Math.max(5,Math.min(95,p.x)),Math.max(5,Math.min(95,p.y)))});['pointerup','pointercancel','lostpointercapture'].forEach(n=>art.addEventListener(n,()=>drag=null));$('reset').onclick=()=>{position(50,29);scale.value=34;$('wallWidth').value='';wallEdges=[];markingWall=false;drawWallMarks();$('markWall').textContent='Mark wall edges on photo';$('calibrationNote').textContent='Enter the real wall width, then mark its left and right edges on your uploaded photo.';setFrame(false);$('matSelect').value='none';applyMat();updateSizePreview()};position(50,29);$('matOptions').classList.add('hidden');loadCollection();
 </script></body></html>
