@@ -43,13 +43,13 @@ const $=id=>document.getElementById(id),room=$('room'),photo=$('roomPhoto'),empt
 
 function status(t,bad=false){$('catalogStatus').textContent=t;$('catalogStatus').classList.toggle('error',bad)}function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function productUrl(p){return `https://${CATALOG.domain}/products/${p.handle}`}
 function parseSize(s){
- const text=String(s||'').trim();
- const m=text.match(/(?:^|[^\d.])(\d+(?:\.\d+)?)\s*(?:in(?:ches?)?\.?|["″])?\s*(?:x|×|\*|by)\s*(\d+(?:\.\d+)?)(?:\s*(in(?:ches?)?\.?|["″]|cm|mm))?/i);
+ const text=String(s||'').replace(/,/g,' ').trim();
+ const m=text.match(/(?:^|[^\d.])(\d+(?:\.\d+)?)\s*(?:in(?:ches?)?\.?|["″])?\s*(?:x|×|\*|by)\s*(\d+(?:\.\d+)?)\s*(in(?:ches?)?\.?|["″]|cm|mm)?/i);
  if(!m)return null;
  let w=Number(m[1]),h=Number(m[2]);
- const unit=(m[3]||(/\bcm\b/i.test(text)?'cm':/\bmm\b/i.test(text)?'mm':'in')).toLowerCase();
- if(unit==='cm'){w/=2.54;h/=2.54;}else if(unit==='mm'){w/=25.4;h/=25.4;}
- return w>0&&h>0?{w,h}:null;
+ let unit=(m[3]||(/\bcm\b/i.test(text)?'cm':/\bmm\b/i.test(text)?'mm':'in')).toLowerCase();
+ if(unit.startsWith('cm')){w/=2.54;h/=2.54;}else if(unit==='mm'){w/=25.4;h/=25.4;}
+ return Number.isFinite(w)&&Number.isFinite(h)&&w>0&&h>0&&w<1000&&h<1000?{w,h}:null;
 }
 let selectedDimensions=null;
 let calibrationMode='two';
@@ -135,5 +135,78 @@ $('markWall').addEventListener('click',()=>{if(!photo.src){$('calibrationNote').
 $('clearWall').addEventListener('click',()=>{wallEdges=[];markingWall=false;drawWallMarks();$('markWall').textContent=calibrationMode==='four'?'Mark four wall corners':'Mark two wall points';updateSizePreview();});
 room.addEventListener('click',e=>{if(!markingWall||e.target===art||art.contains(e.target))return;const r=photoRect();const x=Math.max(0,Math.min(100,(e.clientX-r.left)/r.width*100));const y=Math.max(0,Math.min(100,(e.clientY-r.top)/r.height*100));wallEdges.push({x,y});const needed=calibrationMode==='four'?4:2;if(wallEdges.length<needed){const labels=calibrationMode==='four'?['top-right','bottom-right','bottom-left']:['second point'];$('markWall').textContent=calibrationMode==='four'?`Click ${labels[wallEdges.length-1]}…`:'Click second wall point…';}else{markingWall=false;$('markWall').textContent=calibrationMode==='four'?'Redo four-corner calibration':'Redo two-point calibration';}drawWallMarks();updateSizePreview();});
 $('artSelect').addEventListener('change',e=>{const p=products.find(x=>x.handle===e.target.value);if(p)setProduct(p)});$('roomUpload').addEventListener('change',e=>{const f=e.target.files?.[0];if(!f)return;if(roomObjectUrl)URL.revokeObjectURL(roomObjectUrl);roomObjectUrl=URL.createObjectURL(f);photo.onload=()=>{if(photo.naturalWidth&&photo.naturalHeight){room.style.aspectRatio=`${photo.naturalWidth}/${photo.naturalHeight}`;room.style.minHeight='0';requestAnimationFrame(()=>{drawWallMarks();updateSizePreview()})}};photo.src=roomObjectUrl;photo.style.display='block';empty.classList.add('hidden');if(currentProduct)art.style.display='block';updateSizePreview()});scale.addEventListener('input',updateSizePreview);$('sizeSelect').addEventListener('change',e=>{$('customFields').classList.toggle('hidden',e.target.value!=='custom');scale.value=100;updateSizePreview()});['customW','customH','wallWidth','wallHeight','unit','wallHeightUnit'].forEach(id=>$(id).addEventListener('input',updateSizePreview));$('wallUnit').addEventListener('change',updateSizePreview);$('unit').addEventListener('change',updateSizePreview);window.addEventListener('resize',()=>{drawWallMarks();updateSizePreview()});$('framed').onclick=()=>setFrame(true);$('unframed').onclick=()=>setFrame(false);$('frameCategory').addEventListener('change',renderFrameChoices);$('mediumSelect').addEventListener('change',()=>{$('matOptions').classList.toggle('hidden',$('mediumSelect').value!=='paper');if($('frameCategory').value==='floater'&&$('mediumSelect').value==='paper')$('frameCategory').value='wood';applyMat();if(frameOn)renderFrameChoices();else updateSizePreview()});$('matSelect').addEventListener('change',applyMat);$('matWidth').addEventListener('change',applyMat);$('matBoard').addEventListener('change',applyMat);
-function position(x,y){art.style.left=x+'%';art.style.top=y+'%';art.style.transform='translate(-50%,-50%)'}function coords(e){const r=room.getBoundingClientRect();return{x:(e.clientX-r.left)/r.width*100,y:(e.clientY-r.top)/r.height*100}}art.addEventListener('pointerdown',e=>{if(!currentProduct||calibrationMode==='four')return;drag=coords(e);art.setPointerCapture(e.pointerId)});art.addEventListener('pointermove',e=>{if(!drag)return;const p=coords(e);position(Math.max(5,Math.min(95,p.x)),Math.max(5,Math.min(95,p.y)))});['pointerup','pointercancel','lostpointercapture'].forEach(n=>art.addEventListener(n,()=>drag=null));$('reset').onclick=()=>{position(50,29);scale.value=100;$('wallWidth').value='';$('wallUnit').value='inches';wallEdges=[];markingWall=false;setCalibrationMode('two');drawWallMarks();$('markWall').textContent='Mark two wall points';$('calibrationNote').textContent='Enter the real wall width, then mark its left and right edges on your uploaded photo.';setFrame(false);$('matSelect').value='none';applyMat();updateSizePreview()};position(50,29);$('matOptions').classList.add('hidden');loadCollection();
+function position(x,y){art.style.left=x+'%';art.style.top=y+'%';art.style.transform='translate(-50%,-50%)'}function coords(e){const r=room.getBoundingClientRect();return{x:(e.clientX-r.left)/r.width*100,y:(e.clientY-r.top)/r.height*100}}art.addEventListener('pointerdown',e=>{if(!currentProduct||calibrationMode==='four')return;drag=coords(e);art.setPointerCapture(e.pointerId)});art.addEventListener('pointermove',e=>{if(!drag)return;const p=coords(e);position(Math.max(5,Math.min(95,p.x)),Math.max(5,Math.min(95,p.y)))});['pointerup','pointercancel','lostpointercapture'].forEach(n=>art.addEventListener(n,()=>drag=null));$('reset').onclick=()=>{position(50,29);scale.value=100;$('wallWidth').value='';$('wallUnit').value='inches';wallEdges=[];markingWall=false;setCalibrationMode('two');drawWallMarks();$('markWall').textContent='Mark two wall points';$('calibrationNote').textContent='Enter the real wall width, then mark its left and right edges on your uploaded photo.';setFrame(false);$('matSelect').value='none';applyMat();updateSizePreview()};position(50,29);$('matOptions').classList.add('hidden');
+
+/* Restored missing catalogue and presentation functions. */
+const FRAME_CATALOG=[
+{id:'alto-black-thin',name:'Alto Black Thin',category:'wood',face:1.31,depth:.56,kind:'standard',finish:'#242321',hi:'#77736c',shadow:'#111',sku:'F96',material:'Solid wood with veneer'},
+{id:'alto-white-thin',name:'Alto White Thin',category:'wood',face:1.31,depth:.56,kind:'standard',finish:'#eeeae0',hi:'#fff',shadow:'#9b968c',sku:'F124',material:'Solid wood with veneer'},
+{id:'alto-black-thick',name:'Alto Black Thick',category:'wood',face:1.94,depth:.81,kind:'standard',finish:'#242321',hi:'#77736c',shadow:'#111',sku:'F92',material:'Solid wood with veneer'},
+{id:'gallery-gold',name:'Gallery Gold',category:'traditional',face:.88,depth:.75,kind:'standard',finish:'#b18a45',hi:'#f0d18a',shadow:'#60451d',sku:'',material:'Decorative moulding'},
+{id:'gallery-natural',name:'Gallery Natural',category:'wood',face:.88,depth:.75,kind:'standard',finish:'#9b7650',hi:'#d2b18a',shadow:'#4e3825',sku:'',material:'Wood-look moulding'},
+{id:'floater-black',name:'Black Floater',category:'floater',face:1.75,depth:2.13,kind:'floater',finish:'#222',hi:'#777',shadow:'#090909',sku:'F122',material:'Solid wood with veneer'},
+{id:'floater-white',name:'White Floater',category:'floater',face:1.75,depth:2.13,kind:'floater',finish:'#eeeae0',hi:'#fff',shadow:'#999',sku:'F120',material:'Solid wood with veneer'}
+];
+function renderFrameChoices(){
+ const host=$('frameChoices'),cat=$('frameCategory').value,list=FRAME_CATALOG.filter(f=>f.category===cat);
+ host.innerHTML=list.map((f,i)=>`<button type="button" class="choice" data-id="${esc(f.id)}" aria-pressed="${i===0?'true':'false'}"><span class="swatch" style="background:linear-gradient(135deg,${f.hi},${f.finish} 48%,${f.shadow})"></span>${esc(f.name)}<br><span class="small">${f.face.toFixed(2)} in face</span></button>`).join('');
+ host.querySelectorAll('.choice').forEach(b=>b.addEventListener('click',()=>{host.querySelectorAll('.choice').forEach(x=>x.setAttribute('aria-pressed','false'));b.setAttribute('aria-pressed','true');applyFrameProfile();}));
+ applyFrameProfile();
+}
+function applyFrameProfile(){
+ const f=FRAME_CATALOG.find(x=>x.id===$('frameChoices').querySelector('[aria-pressed="true"]')?.dataset.id);
+ if(f){art.style.setProperty('--frame-color',f.finish);art.style.setProperty('--frame-hi',f.hi);art.style.setProperty('--frame-shadow',f.shadow);$('frameDetails').textContent=`${f.name} · ${f.material} · face ${f.face.toFixed(2)} in · depth ${f.depth.toFixed(2)} in${f.sku?` · reference ${f.sku}`:''}.`;art.classList.add('framed');}
+ updateSizePreview();
+}
+function setFrame(on){
+ frameOn=!!on;$('frameOptions').classList.toggle('hidden',!frameOn);
+ $('framed').setAttribute('aria-pressed',String(frameOn));$('unframed').setAttribute('aria-pressed',String(!frameOn));
+ if(frameOn){if(!$('frameChoices').children.length)renderFrameChoices();else applyFrameProfile();}
+ else{art.classList.remove('framed','floater');updateSizePreview();}
+}
+function applyMat(){
+ const colors={none:'#faf9f3',snow:'#fff',offwhite:'#f5f1e8',ecru:'#e6dcc8',black:'#242321',neutral:'#aaa69c'};
+ const on=$('mediumSelect').value==='paper'&&$('matSelect').value!=='none';
+ art.classList.toggle('matted',on);art.classList.toggle('mat8',on&&$('matBoard').value==='8');
+ art.style.setProperty('--mat-color',colors[$('matSelect').value]||'#faf9f3');
+ $('matDetails').textContent=on?`${$('matSelect').selectedOptions[0].textContent} · ${$('matWidth').selectedOptions[0].textContent} · ${$('matBoard').selectedOptions[0].textContent}. Mat border is added on all four sides.`:'No mat selected.';
+ updateSizePreview();
+}
+function setProduct(p){
+ currentProduct=p;$('productTitle').textContent=p.title||'Artwork';$('productSubtitle').textContent='Selected artwork';
+ $('productThumb').removeAttribute('src');$('productThumb').alt=p.title||'Selected artwork';$('viewProduct').href=productUrl(p);
+ artImg.onload=()=>{art.style.display='block';updateSizePreview();};
+ artImg.onerror=()=>{art.style.display='none';status(`Artwork selected, but its image could not be loaded: ${p.title}.`,true);};
+ if(p.image){artImg.src=p.image;}else{artImg.removeAttribute('src');art.style.display='none';status(`Artwork selected, but no catalogue image is available: ${p.title}.`,true);}
+ const sel=$('sizeSelect'),variants=(p.variants||[]).filter(v=>parseSize(v.label||v.title));
+ sel.innerHTML='';
+ if(variants.length){variants.forEach(v=>{const label=v.label||v.title,o=document.createElement('option');o.value=label;o.textContent=label;sel.appendChild(o);});}
+ else {const o=document.createElement('option');o.value='';o.textContent='No standard sizes listed';sel.appendChild(o);}
+ const special=document.createElement('option');special.value='custom';special.textContent='Special Order Size (inquiry)';sel.appendChild(special);
+ $('customFields').classList.add('hidden');sel.value=variants.length?sel.options[0].value:'';
+ $('productStatus').textContent='Art Gallery collection';updateSizePreview();
+}
+async function loadCollection(){
+ status('Connecting to the Art Gallery collection…');
+ const endpoint=`https://${CATALOG.domain}/api/${CATALOG.apiVersion}/graphql.json`;
+ const query=`query PaintedPoemsCollection($handle:String!){collection(handle:$handle){title products(first:100){edges{node{id title handle description featuredImage{url altText} images(first:1){edges{node{url altText}}} variants(first:100){edges{node{id title availableForSale selectedOptions{name value}}}}}}}}}`;
+ try{
+  const res=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','X-Shopify-Storefront-Access-Token':CATALOG.storefrontPublicToken},body:JSON.stringify({query,variables:{handle:CATALOG.collectionHandle}})});
+  if(!res.ok)throw Error(`Catalogue request failed (${res.status}).`);
+  const json=await res.json();if(json.errors?.length)throw Error(json.errors.map(e=>e.message).join('; '));
+  const col=json.data?.collection;if(!col)throw Error('Painted Poems collection was not returned.');
+  products=(col.products?.edges||[]).map(({node:n})=>{
+   const image=n.featuredImage?.url||n.images?.edges?.[0]?.node?.url||'';
+   const variants=(n.variants?.edges||[]).map(({node:v})=>{const so=v.selectedOptions?.find(o=>/size|dimension/i.test(o.name));const dimensionOption=v.selectedOptions?.map(o=>o.value).find(value=>parseSize(value));const label=parseSize(v.title)?v.title:(parseSize(so?.value)?so.value:(dimensionOption||v.title));return{id:v.id,title:v.title,label,availableForSale:v.availableForSale};});
+   return{id:n.id,title:n.title,handle:n.handle,image,variants};
+  });
+  if(!products.length)throw Error('The Painted Poems collection returned no products.');
+  $('artSelect').innerHTML=products.map(p=>`<option value="${esc(p.handle)}">${esc(p.title)}</option>`).join('');
+  const withoutImages=products.filter(p=>!p.image).length;
+  status(`${products.length} artwork listings loaded, including sold-out works.${withoutImages?` ${withoutImages} listing(s) have no image supplied by the catalogue.`:''}`);setProduct(products[0]);
+ }catch(err){console.error('Art Gallery load error:',err);status(`Unable to load artwork: ${err.message}`,true);$('artSelect').innerHTML='<option value="">Artwork catalogue unavailable</option>';$('sizeSelect').innerHTML='<option value="">Sizes unavailable</option><option value="custom">Special Order Size</option>';}
+}
+
+// Start only after the complete catalogue and frame definitions have initialized.
+loadCollection();
 </script></body></html>
