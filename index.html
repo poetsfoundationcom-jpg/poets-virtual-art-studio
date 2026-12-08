@@ -24,14 +24,14 @@
 <aside class="panel"><h2>Select artwork</h2><div class="product"><img id="productThumb" alt="Selected artwork thumbnail"><div><h3 id="productTitle">Painted Poems</h3><p id="productSubtitle">Artwork preview</p><span class="status" id="productStatus">Art Gallery collection</span></div></div>
 <label for="artSelect">Artwork</label><select id="artSelect"><option>Loading Art Gallery…</option></select><p class="small catalog-status" id="catalogStatus">Connecting to the Art Gallery collection…</p>
 <div class="subhead">Room measurements</div>
-<p class="small">Enter the actual width and height of the flat wall. Mark its left and right boundaries at the height where you want the CENTER of the artwork to sit.</p>
+<p class="small">Enter the actual width and height of the flat wall. Mark its left and right boundaries at approximately the same height. Then drag the artwork vertically to the desired hanging position.</p>
 <label for="wallWidth">Wall width</label>
 <div class="sizegrid"><div><input id="wallWidth" type="number" min="0.1" max="1000" step="0.1" placeholder="Wall width"></div><div><select id="wallUnit" aria-label="Wall width unit"><option value="feet">Feet</option><option value="inches">Inches</option></select></div></div>
 <label for="wallHeight">Wall height</label>
 <div class="sizegrid"><div><input id="wallHeight" type="number" min="0.1" max="1000" step="0.1" placeholder="Wall height"></div><div><select id="wallHeightUnit" aria-label="Wall height unit"><option value="feet">Feet</option><option value="inches">Inches</option></select></div></div>
 <p class="small">Example: 12 ft wide × 9 ft high. Measure the flat wall surface, not the entire photograph.</p>
 <div class="actions"><button class="secondary" id="markWall" type="button">Mark left and right wall edges</button><button class="secondary" id="clearWall" type="button">Clear wall marks</button></div>
-<p class="field-note" id="calibrationNote">Step 1: Enter wall width and height. Step 2: Mark the actual left and right boundaries of the flat wall at the SAME HEIGHT as the intended artwork centre. Do not mark photo edges, window frames, or doorways. Wall width sets scale; wall height checks fit.</p>
+<p class="field-note" id="calibrationNote">Step 1: Enter wall width and height. Step 2: Mark the actual left and right boundaries of the same flat wall at approximately the same height. These marks set horizontal scale and centring only. Drag the artwork vertically to choose its hanging height. Do not mark photo edges, window frames, or doorways.</p>
 <label for="sizeSelect">Available size</label><select id="sizeSelect"><option value="">Loading available sizes…</option><option value="custom">Special Order Size</option></select><div id="customFields" class="hidden"><div class="sizegrid"><div><label for="customW">Width</label><input id="customW" type="number" min="1" placeholder="Width"></div><div><label for="customH">Height</label><input id="customH" type="number" min="1" placeholder="Height"></div></div><label for="unit">Measurement</label><select id="unit"><option>inches</option><option>centimeters</option></select><p class="small">Special-order dimensions are a request. Final availability, dimensions and pricing must be confirmed.</p></div><p class="field-note">Size Disclaimer: Dimensions shown in this room preview are approximate visual representations, not exact measurements. Actual finished dimensions may vary. Please confirm final measurements before ordering.</p>
 <label for="scale">Preview scale</label><input id="scale" type="range" min="50" max="150" step="1" value="100"><p class="field-note" id="scaleValue" aria-live="polite">Select a size to see its scaled preview dimensions.</p><p class="small">100% represents the selected physical size. Lower or higher settings scale the displayed artwork and update the preview dimensions.</p>
 <label for="mediumSelect">Artwork presentation</label><select id="mediumSelect"><option value="canvas">Canvas / Canvas Artwork</option><option value="paper">Fine-Art Paper Print</option></select><p class="field-note">Choose the presentation type to see the relevant framing options. Confirm the actual artwork format in the Art Gallery listing.</p>
@@ -121,9 +121,11 @@ function updateSizePreview(){
  if(g.valid&&!artworkManuallyPositioned){
    const rr=room.getBoundingClientRect(),pr=photoRect();
    const wallCenterPx=pr.left+(wallCenterX/100)*pr.width-rr.left;
-   const wallCenterYpx=pr.top+(((wallEdges[0].y+wallEdges[1].y)/2)/100)*pr.height-rr.top;
    artworkPosition.x=wallCenterPx/rr.width*100;
-   artworkPosition.y=wallCenterYpx/rr.height*100;
+   // The two wall-edge clicks establish horizontal scale and wall centre only.
+   // Their vertical coordinate is NOT the artwork centre. Keep a sensible
+   // default hanging height; customers can drag the artwork vertically.
+   artworkPosition.y=29;
  }
  art.style.transformOrigin='50% 50%';art.style.transform='translate(-50%,-50%)';art.style.left=`${artworkPosition.x}%`;art.style.top=`${artworkPosition.y}%`;
  updateFrameAndMatPixels(pxPerInch,zoom);
@@ -131,14 +133,14 @@ function updateSizePreview(){
    $('calibrationNote').textContent=(!g.realWallWidth||!g.realWallHeight)
    ?'NOT CALIBRATED — enter both the real wall width and wall height.'
    :wallEdges.length!==2
-     ?'NOT CALIBRATED — mark the actual left and right wall boundaries at the intended artwork centre height.'
+     ?'NOT CALIBRATED — mark the actual left and right boundaries of the same flat wall.'
      :!g.pointsLevel
        ?'NOT CALIBRATED — the two marks must be at the same height. Clear them and mark again.'
        :'NOT CALIBRATED — the marked wall span is too small. Mark the actual left and right boundaries of the wall.';
 
  }else{
    const fitW=d.outerW<=g.realWallWidth,fitH=d.outerH<=g.realWallHeight;
-   $('calibrationNote').textContent=`WALL CALIBRATED: ${g.realWallWidth.toFixed(1)} × ${g.realWallHeight.toFixed(1)} in. Marked wall span = ${g.horizontalSpan.toFixed(1)} photo pixels (${(g.horizontalSpan/g.realWallWidth).toFixed(3)} px/in). At 100%, outside artwork = ${d.outerW.toFixed(1)} × ${d.outerH.toFixed(1)} in (${(d.outerW*pxPerInch).toFixed(1)} × ${(d.outerH*pxPerInch).toFixed(1)} photo pixels). Artwork is centered between the two marked wall edges.`+
+   $('calibrationNote').textContent=`WALL CALIBRATED: ${g.realWallWidth.toFixed(1)} × ${g.realWallHeight.toFixed(1)} in. Marked wall span = ${g.horizontalSpan.toFixed(1)} photo pixels (${(g.horizontalSpan/g.realWallWidth).toFixed(3)} px/in). At 100%, outside artwork = ${d.outerW.toFixed(1)} × ${d.outerH.toFixed(1)} in (${(d.outerW*pxPerInch).toFixed(1)} × ${(d.outerH*pxPerInch).toFixed(1)} photo pixels). Artwork is horizontally centred between the marked wall edges. Its vertical position is adjustable by dragging.`+
     ((!fitW||!fitH)?' WARNING: The selected artwork with frame/mat is larger than the measured wall in one direction.':' Artwork fits within the measured wall dimensions.')+
     ' Width sets the scale; entered wall height checks fit. Use a straight-on photo. If your markers span nearly the entire photo, check that they mark the actual wall boundaries rather than the photo edges.';
  }
@@ -153,7 +155,7 @@ function drawWallMarks(){
 // Simple customer calibration: two horizontal wall-edge points plus real wall width and height.
 calibrationMode='two';
 $('wallHeightRow')?.classList.remove('hidden');
-$('markWall').addEventListener('click',()=>{if(!photo.src){$('calibrationNote').textContent='Upload your room photo first.';return;}markingWall=true;wallEdges=[];artworkManuallyPositioned=false;$('calibrationNote').textContent='Click the actual LEFT boundary of the flat wall, then its RIGHT boundary at the SAME HEIGHT where the artwork centre should sit. Do not click the photo boundary, window frame, or doorway.';$('markWall').textContent='Click the left wall edge…';drawWallMarks();});
+$('markWall').addEventListener('click',()=>{if(!photo.src){$('calibrationNote').textContent='Upload your room photo first.';return;}markingWall=true;wallEdges=[];artworkManuallyPositioned=false;$('calibrationNote').textContent='Click the actual LEFT and RIGHT boundaries of the same flat wall, at approximately the same height. These points measure wall width; they do NOT set artwork height. After calibration, drag the artwork up or down to position it.';$('markWall').textContent='Click the left wall edge…';drawWallMarks();});
 $('clearWall').addEventListener('click',()=>{wallEdges=[];markingWall=false;drawWallMarks();$('markWall').textContent='Mark left and right wall edges';updateSizePreview();});
 room.addEventListener('click',e=>{if(!markingWall||e.target===art||art.contains(e.target))return;const r=photoRect();const x=Math.max(0,Math.min(100,(e.clientX-r.left)/r.width*100));const y=Math.max(0,Math.min(100,(e.clientY-r.top)/r.height*100));wallEdges.push({x,y});const needed=2;if(wallEdges.length<needed){$('markWall').textContent='Click the right wall edge…';}else{markingWall=false;$('markWall').textContent='Redo wall-edge marks';}drawWallMarks();updateSizePreview();});
 $('artSelect').addEventListener('change',e=>{const p=products.find(x=>x.handle===e.target.value);if(p)setProduct(p)});$('roomUpload').addEventListener('change',e=>{const f=e.target.files?.[0];if(!f)return;if(roomObjectUrl)URL.revokeObjectURL(roomObjectUrl);roomObjectUrl=URL.createObjectURL(f);photo.onload=()=>{if(photo.naturalWidth&&photo.naturalHeight){room.style.aspectRatio=`${photo.naturalWidth}/${photo.naturalHeight}`;room.style.minHeight='0';requestAnimationFrame(()=>{drawWallMarks();updateSizePreview()})}};photo.src=roomObjectUrl;photo.style.display='block';wallEdges=[];markingWall=false;artworkManuallyPositioned=false;artworkPosition={x:50,y:29};drawWallMarks();$('markWall').textContent='Mark left and right wall edges';empty.classList.add('hidden');if(currentProduct)art.style.display='block';updateSizePreview()});scale.addEventListener('input',updateSizePreview);$('sizeSelect').addEventListener('change',e=>{$('customFields').classList.toggle('hidden',e.target.value!=='custom');scale.value=100;updateSizePreview()});['customW','customH','wallWidth','wallHeight','unit','wallHeightUnit'].forEach(id=>$(id).addEventListener('input',updateSizePreview));$('wallUnit').addEventListener('change',updateSizePreview);$('unit').addEventListener('change',updateSizePreview);window.addEventListener('resize',()=>{drawWallMarks();updateSizePreview()});$('framed').onclick=()=>setFrame(true);$('unframed').onclick=()=>setFrame(false);$('frameCategory').addEventListener('change',renderFrameChoices);$('mediumSelect').addEventListener('change',()=>{$('matOptions').classList.toggle('hidden',$('mediumSelect').value!=='paper');if($('frameCategory').value==='floater'&&$('mediumSelect').value==='paper')$('frameCategory').value='wood';applyMat();if(frameOn)renderFrameChoices();else updateSizePreview()});$('matSelect').addEventListener('change',applyMat);$('matWidth').addEventListener('change',applyMat);$('matBoard').addEventListener('change',applyMat);
