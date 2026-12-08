@@ -23,12 +23,15 @@
 <div class="layout"><section class="panel"><h2>Your room</h2><div class="room" id="room"><img class="room-photo" id="roomPhoto" alt="Uploaded room"><div class="empty" id="empty"><div><strong>Your room will appear here</strong>Upload a clear, straight-on photograph showing the wall.</div></div><div class="artwork" id="artwork"><img id="artImage" alt="Selected original artwork"></div><div class="hint">Preview only · drag artwork to reposition</div><div id="wallMarks" aria-hidden="true"></div></div><div class="actions"><label class="button" for="roomUpload" style="margin:0">Upload room photo</label><input id="roomUpload" type="file" accept="image/*" hidden><button class="secondary" id="reset" type="button">Reset placement</button></div><p class="small">Enter the wall width and select an artwork size to preview its proportional size on the wall. Drag to reposition.</p></section>
 <aside class="panel"><h2>Select artwork</h2><div class="product"><img id="productThumb" alt="Selected artwork thumbnail"><div><h3 id="productTitle">Painted Poems</h3><p id="productSubtitle">Artwork preview</p><span class="status" id="productStatus">Art Gallery collection</span></div></div>
 <label for="artSelect">Artwork</label><select id="artSelect"><option>Loading Art Gallery…</option></select><p class="small catalog-status" id="catalogStatus">Connecting to the Art Gallery collection…</p>
-<div class="subhead">Room scale calibration</div>
-<div class="actions" role="group" aria-label="Calibration method"><button class="secondary" id="twoPointMode" type="button" aria-pressed="true">Two-point calibration</button><button class="secondary" id="fourPointMode" type="button" aria-pressed="false">Four-corner perspective</button></div>
-<label for="wallWidth">Measured wall width</label>
-<div class="sizegrid"><div><input id="wallWidth" type="number" min="0.1" max="1000" step="0.1" placeholder="Enter measured distance"></div><div><select id="wallUnit" aria-label="Wall measurement unit"><option value="inches">Inches</option><option value="feet">Feet</option></select></div></div><p class="small">Enter the actual horizontal wall width. Example: 20 feet = 240 inches.</p>
-<div id="wallHeightRow" class="hidden"><label for="wallHeight">Measured wall height</label><div class="sizegrid"><input id="wallHeight" type="number" min="0.1" max="1000" step="0.1" placeholder="Enter wall height"><select id="wallHeightUnit" aria-label="Wall height unit"><option value="feet">Feet</option><option value="inches">Inches</option></select></div><p class="small">Four-corner mode requires both real wall width and height.</p></div>
-<div class="actions"><button class="secondary" id="markWall" type="button">Mark wall points on photo</button><button class="secondary" id="clearWall" type="button">Clear wall marks</button></div><p class="field-note" id="calibrationNote">Two-point mode: enter a measured horizontal distance, then mark its left and right endpoints on the same wall plane.</p>
+<div class="subhead">Room measurements</div>
+<p class="small">Enter the actual width and height of the flat wall. Then mark only its left and right edges in the room photo.</p>
+<label for="wallWidth">Wall width</label>
+<div class="sizegrid"><div><input id="wallWidth" type="number" min="0.1" max="1000" step="0.1" placeholder="Wall width"></div><div><select id="wallUnit" aria-label="Wall width unit"><option value="feet">Feet</option><option value="inches">Inches</option></select></div></div>
+<label for="wallHeight">Wall height</label>
+<div class="sizegrid"><div><input id="wallHeight" type="number" min="0.1" max="1000" step="0.1" placeholder="Wall height"></div><div><select id="wallHeightUnit" aria-label="Wall height unit"><option value="feet">Feet</option><option value="inches">Inches</option></select></div></div>
+<p class="small">Example: 12 ft wide × 9 ft high. Measure the flat wall surface, not the entire photograph.</p>
+<div class="actions"><button class="secondary" id="markWall" type="button">Mark left and right wall edges</button><button class="secondary" id="clearWall" type="button">Clear wall marks</button></div>
+<p class="field-note" id="calibrationNote">Step 1: Enter wall width and height. Step 2: Click the left and right edges of that same wall, at approximately the same height. The width sets the scale; height checks that the artwork fits.</p>
 <label for="sizeSelect">Available size</label><select id="sizeSelect"><option value="">Loading available sizes…</option><option value="custom">Special Order Size</option></select><div id="customFields" class="hidden"><div class="sizegrid"><div><label for="customW">Width</label><input id="customW" type="number" min="1" placeholder="Width"></div><div><label for="customH">Height</label><input id="customH" type="number" min="1" placeholder="Height"></div></div><label for="unit">Measurement</label><select id="unit"><option>inches</option><option>centimeters</option></select><p class="small">Special-order dimensions are a request. Final availability, dimensions and pricing must be confirmed.</p></div><p class="field-note">Size Disclaimer: Dimensions shown in this room preview are approximate visual representations, not exact measurements. Actual finished dimensions may vary. Please confirm final measurements before ordering.</p>
 <label for="scale">Preview scale</label><input id="scale" type="range" min="50" max="150" step="1" value="100"><p class="field-note" id="scaleValue" aria-live="polite">Select a size to see its scaled preview dimensions.</p><p class="small">100% represents the selected physical size. Lower or higher settings scale the displayed artwork and update the preview dimensions.</p>
 <label for="mediumSelect">Artwork presentation</label><select id="mediumSelect"><option value="canvas">Canvas / Canvas Artwork</option><option value="paper">Fine-Art Paper Print</option></select><p class="field-note">Choose the presentation type to see the relevant framing options. Confirm the actual artwork format in the Art Gallery listing.</p>
@@ -59,13 +62,11 @@ function calibrationGeometry(){
  const r=photoRect(),photoWidth=r.width,photoHeight=r.height;
  const realWallWidth=inches('wallWidth','wallUnit');
  const realWallHeight=inches('wallHeight','wallHeightUnit');
- const validPoints=calibrationMode==='two'?wallEdges.length===2:wallEdges.length===4;
- const horizontalSpan=calibrationMode==='two'&&validPoints?Math.abs(wallEdges[1].x-wallEdges[0].x)/100*photoWidth:0;
- const pointsLevel=calibrationMode==='two'&&validPoints&&Math.abs(wallEdges[0].y-wallEdges[1].y)<=2.5;
- let convex=true;
- if(calibrationMode==='four'&&wallEdges.length===4){const cross=[];for(let i=0;i<4;i++){const a=wallEdges[i],b=wallEdges[(i+1)%4],c=wallEdges[(i+2)%4];cross.push((b.x-a.x)*(c.y-b.y)-(b.y-a.y)*(c.x-b.x));}convex=cross.every(v=>v>0)||cross.every(v=>v<0);}
- const valid=photoWidth>0&&photoHeight>0&&validPoints&&realWallWidth>0&&(calibrationMode==='four'?realWallHeight>0&&convex:true)&&(calibrationMode==='four'||(pointsLevel&&horizontalSpan>0));
- return {photoWidth,photoHeight,realWallWidth,realWallHeight,horizontalSpan,pointsLevel,convex,valid};
+ const validPoints=wallEdges.length===2;
+ const horizontalSpan=validPoints?Math.abs(wallEdges[1].x-wallEdges[0].x)/100*photoWidth:0;
+ const pointsLevel=validPoints&&Math.abs(wallEdges[0].y-wallEdges[1].y)<=3;
+ const valid=photoWidth>0&&photoHeight>0&&validPoints&&realWallWidth>0&&realWallHeight>0&&pointsLevel&&horizontalSpan>0;
+ return {photoWidth,photoHeight,realWallWidth,realWallHeight,horizontalSpan,pointsLevel,valid};
 }
 function solveLinear(A,b){const n=b.length;A=A.map((r,i)=>r.slice().concat(b[i]));for(let i=0;i<n;i++){let p=i;for(let j=i+1;j<n;j++)if(Math.abs(A[j][i])>Math.abs(A[p][i]))p=j;if(Math.abs(A[p][i])<1e-10)throw Error('Calibration points form an invalid quadrilateral.');[A[i],A[p]]=[A[p],A[i]];const d=A[i][i];for(let k=i;k<=n;k++)A[i][k]/=d;for(let j=0;j<n;j++){if(j===i)continue;const f=A[j][i];for(let k=i;k<=n;k++)A[j][k]-=f*A[i][k];}}return A.map(r=>r[n]);}
 function homographyFromQuad(w,h,q){const src=[[0,0],[w,0],[w,h],[0,h]],A=[],b=[];src.forEach(([x,y],i)=>{const X=Array.isArray(q[i])?q[i][0]:q[i].x,Y=Array.isArray(q[i])?q[i][1]:q[i].y;A.push([x,y,1,0,0,0,-x*X,-y*X]);b.push(X);A.push([0,0,0,x,y,1,-x*Y,-y*Y]);b.push(Y)});return solveLinear(A,b)}
@@ -94,7 +95,7 @@ function showSizeReadout(){
  const selectedW=d.imageW*factor,selectedH=d.imageH*factor;
  const previewW=d.imageW*zoom*factor,previewH=d.imageH*zoom*factor;
  const outsideW=d.outerW*zoom*factor,outsideH=d.outerH*zoom*factor;
- const prefix=g.valid?(calibrationMode==='four'?'Perspective-calibrated':'Wall-calibrated'):'Not calibrated';
+ const prefix=g.valid?'Wall-calibrated':'Not calibrated';
  const zoomLabel=Math.round(zoom*100);
  const calibrationNote=zoomLabel===100?'':' · zoom changes displayed size; 100% is calibrated physical scale';
  $('scaleValue').textContent=`${prefix}: selected ${selectedW.toFixed(1)} × ${selectedH.toFixed(1)} ${unit} · preview image ${previewW.toFixed(1)} × ${previewH.toFixed(1)} ${unit} · outside preview ${outsideW.toFixed(1)} × ${outsideH.toFixed(1)} ${unit} · ${zoomLabel}%${calibrationNote}`;
@@ -106,34 +107,36 @@ function updateSizePreview(){
  selectedDimensions=dims;
  if(!dims){$('calibrationNote').textContent='Choose a listed size or enter both special-order dimensions.';showSizeReadout();return;}
  const g=calibrationGeometry(),d=physicalPreviewDimensions(),zoom=Number(scale.value||100)/100;
- const roomW=room.clientWidth||700,roomH=room.clientHeight||500;
- let pxPerInch=g.valid&&calibrationMode==='two'?g.horizontalSpan/g.realWallWidth:roomW/(24/0.34);
- let targetW=d.outerW*pxPerInch*zoom,targetH=d.outerH*pxPerInch*zoom;
+ const roomW=room.clientWidth||700;
+ // Before calibration, show a clearly labelled estimate. After calibration, one
+ // measured wall-width scale determines both axes (appropriate for a near-front view).
+ const pxPerInch=g.valid?g.horizontalSpan/g.realWallWidth:roomW/(24/0.34);
+ const targetW=d.outerW*pxPerInch*zoom,targetH=d.outerH*pxPerInch*zoom;
  art.style.width=`${targetW}px`;art.style.height=`${targetH}px`;art.style.aspectRatio=`${d.outerW}/${d.outerH}`;
  art.style.transformOrigin='50% 50%';art.style.transform='translate(-50%,-50%)';art.style.left='50%';art.style.top='29%';
- if(g.valid&&calibrationMode==='four'){
-   const r=photoRect(),q=wallEdges.map(p=>({x:p.x/100*r.width,y:p.y/100*r.height}));
-   try{pxPerInch=(Math.hypot(q[1].x-q[0].x,q[1].y-q[0].y)/g.realWallWidth+Math.hypot(q[3].x-q[0].x,q[3].y-q[0].y)/g.realWallHeight)/2;targetW=d.outerW*pxPerInch*zoom;targetH=d.outerH*pxPerInch*zoom;updateFrameAndMatPixels(pxPerInch,zoom);const H=homographyFromQuad(g.realWallWidth,g.realWallHeight,[q[0],q[1],q[2],q[3]]);const cx=g.realWallWidth/2,cy=g.realWallHeight/2;const u0=cx-d.outerW*zoom/2,u1=cx+d.outerW*zoom/2,v0=cy-d.outerH*zoom/2,v1=cy+d.outerH*zoom/2;const pts=[project(H,u0,v0),project(H,u1,v0),project(H,u1,v1),project(H,u0,v1)];art.style.width=`${targetW}px`;art.style.height=`${targetH}px`;applyQuadTransform(pts,targetW,targetH);}
-   catch(e){$('calibrationNote').textContent=e.message;}
- }
  updateFrameAndMatPixels(pxPerInch,zoom);
- if(!g.valid){$('calibrationNote').textContent=calibrationMode==='four'?(wallEdges.length===4&&!g.convex?'INVALID CORNERS — mark the four corners in order around one wall plane, without crossing the lines.':'NOT CALIBRATED — enter real wall width and height, then mark all four wall corners clockwise: top-left, top-right, bottom-right, bottom-left.'):'NOT CALIBRATED — enter the measured width, then mark the two endpoints of that distance on the same horizontal wall line. Preview size is only an estimate until calibrated.';}
- else if(calibrationMode==='two'){$('calibrationNote').textContent=`TWO-POINT CALIBRATED: ${g.realWallWidth.toFixed(1)} in corresponds to ${g.horizontalSpan.toFixed(1)} photo pixels. At 100%, the outside artwork width is ${d.outerW.toFixed(1)} in.`;}
- else {$('calibrationNote').textContent=`FOUR-CORNER CALIBRATED: wall plane ${g.realWallWidth.toFixed(1)} × ${g.realWallHeight.toFixed(1)} in. Artwork is perspective-projected onto the marked wall plane.`;}
+ if(!g.valid){
+   $('calibrationNote').textContent='NOT CALIBRATED — enter wall width and height, then mark the left and right edges of the same flat wall at the same height. The preview is only an estimate until both steps are complete.';
+ }else{
+   const fitW=d.outerW<=g.realWallWidth,fitH=d.outerH<=g.realWallHeight;
+   $('calibrationNote').textContent=`WALL CALIBRATED: ${g.realWallWidth.toFixed(1)} × ${g.realWallHeight.toFixed(1)} in. Marked wall width = ${g.horizontalSpan.toFixed(0)} photo pixels. At 100%, outside artwork = ${d.outerW.toFixed(1)} × ${d.outerH.toFixed(1)} in.`+
+    ((!fitW||!fitH)?' WARNING: The selected artwork with frame/mat is larger than the measured wall in one direction.':' Artwork fits within the measured wall dimensions.')+
+    ' Best accuracy requires a photo taken nearly straight-on to the wall.';
+ }
  showSizeReadout();
 }
 function setArtworkWidth(){updateSizePreview();}
 function drawWallMarks(){
  const host=$('wallMarks');if(!wallEdges.length){host.innerHTML='';return;}
- const dots=wallEdges.map((p,i)=>`<div style="position:absolute;left:${p.x}%;top:${p.y}%;width:17px;height:17px;border:2px solid #fff;background:#b18a45;border-radius:50%;transform:translate(-50%,-50%);z-index:8;box-shadow:0 1px 5px #0009;pointer-events:none"><span style="position:absolute;top:16px;left:5px;white-space:nowrap;background:#fffdf0;padding:2px 5px;font:11px Arial;color:#282722">${calibrationMode==='four'?['Top left','Top right','Bottom right','Bottom left'][i]:`Point ${i+1}`}</span></div>`).join('');
- const line=wallEdges.length>=2?`<svg style="position:absolute;inset:0;width:100%;height:100%;z-index:7;pointer-events:none;overflow:visible"><polygon points="${wallEdges.map(p=>`${p.x}%,${p.y}%`).join(' ')}" fill="none" stroke="#c49a50" stroke-width="2" stroke-dasharray="7 5"/></svg>`:'';host.innerHTML=line+dots;
+ const dots=wallEdges.map((p,i)=>`<div style="position:absolute;left:${p.x}%;top:${p.y}%;width:17px;height:17px;border:2px solid #fff;background:#b18a45;border-radius:50%;transform:translate(-50%,-50%);z-index:8;box-shadow:0 1px 5px #0009;pointer-events:none"><span style="position:absolute;top:16px;left:5px;white-space:nowrap;background:#fffdf0;padding:2px 5px;font:11px Arial;color:#282722">${i===0?'Left wall edge':'Right wall edge'}</span></div>`).join('');
+ const line=wallEdges.length>=2?`<svg style="position:absolute;inset:0;width:100%;height:100%;z-index:7;pointer-events:none;overflow:visible"><polygon points="${wallEdges.map(p=>`${p.x}%,${p.y}%`).join(' ')}" fill="#3b82f6" fill-opacity=".10" stroke="#c49a50" stroke-width="2" stroke-dasharray="7 5"/></svg>`:'';host.innerHTML=line+dots;
 }
-$('twoPointMode').addEventListener('click',()=>setCalibrationMode('two'));
-$('fourPointMode').addEventListener('click',()=>setCalibrationMode('four'));
-function setCalibrationMode(mode){calibrationMode=mode;wallEdges=[];markingWall=false;$('twoPointMode').setAttribute('aria-pressed',String(mode==='two'));$('fourPointMode').setAttribute('aria-pressed',String(mode==='four'));$('wallHeightRow').classList.toggle('hidden',mode!=='four');$('markWall').textContent=mode==='four'?'Mark four wall corners':'Mark two wall points';$('calibrationNote').textContent=mode==='four'?'Enter real wall width and height. Mark corners clockwise: top-left, top-right, bottom-right, bottom-left.':'Enter a measured horizontal distance and mark its two endpoints.';drawWallMarks();updateSizePreview();}
-$('markWall').addEventListener('click',()=>{if(!photo.src){$('calibrationNote').textContent='Upload your room photo first.';return;}markingWall=true;wallEdges=[];$('calibrationNote').textContent=calibrationMode==='four'?'Click the four wall corners clockwise: top-left, top-right, bottom-right, bottom-left.':'Click the two endpoints of the measured horizontal distance.';$('markWall').textContent=calibrationMode==='four'?'Click top-left corner…':'Click first wall point…';drawWallMarks();});
-$('clearWall').addEventListener('click',()=>{wallEdges=[];markingWall=false;drawWallMarks();$('markWall').textContent=calibrationMode==='four'?'Mark four wall corners':'Mark two wall points';updateSizePreview();});
-room.addEventListener('click',e=>{if(!markingWall||e.target===art||art.contains(e.target))return;const r=photoRect();const x=Math.max(0,Math.min(100,(e.clientX-r.left)/r.width*100));const y=Math.max(0,Math.min(100,(e.clientY-r.top)/r.height*100));wallEdges.push({x,y});const needed=calibrationMode==='four'?4:2;if(wallEdges.length<needed){const labels=calibrationMode==='four'?['top-right','bottom-right','bottom-left']:['second point'];$('markWall').textContent=calibrationMode==='four'?`Click ${labels[wallEdges.length-1]}…`:'Click second wall point…';}else{markingWall=false;$('markWall').textContent=calibrationMode==='four'?'Redo four-corner calibration':'Redo two-point calibration';}drawWallMarks();updateSizePreview();});
+// Simple customer calibration: two horizontal wall-edge points plus real wall width and height.
+calibrationMode='two';
+$('wallHeightRow')?.classList.remove('hidden');
+$('markWall').addEventListener('click',()=>{if(!photo.src){$('calibrationNote').textContent='Upload your room photo first.';return;}markingWall=true;wallEdges=[];$('calibrationNote').textContent='Click the LEFT edge of the flat wall, then the RIGHT edge at approximately the same height. Do not click the photo boundary.';$('markWall').textContent='Click the left wall edge…';drawWallMarks();});
+$('clearWall').addEventListener('click',()=>{wallEdges=[];markingWall=false;drawWallMarks();$('markWall').textContent='Mark left and right wall edges';updateSizePreview();});
+room.addEventListener('click',e=>{if(!markingWall||e.target===art||art.contains(e.target))return;const r=photoRect();const x=Math.max(0,Math.min(100,(e.clientX-r.left)/r.width*100));const y=Math.max(0,Math.min(100,(e.clientY-r.top)/r.height*100));wallEdges.push({x,y});const needed=2;if(wallEdges.length<needed){$('markWall').textContent='Click the right wall edge…';}else{markingWall=false;$('markWall').textContent='Redo wall-edge marks';}drawWallMarks();updateSizePreview();});
 $('artSelect').addEventListener('change',e=>{const p=products.find(x=>x.handle===e.target.value);if(p)setProduct(p)});$('roomUpload').addEventListener('change',e=>{const f=e.target.files?.[0];if(!f)return;if(roomObjectUrl)URL.revokeObjectURL(roomObjectUrl);roomObjectUrl=URL.createObjectURL(f);photo.onload=()=>{if(photo.naturalWidth&&photo.naturalHeight){room.style.aspectRatio=`${photo.naturalWidth}/${photo.naturalHeight}`;room.style.minHeight='0';requestAnimationFrame(()=>{drawWallMarks();updateSizePreview()})}};photo.src=roomObjectUrl;photo.style.display='block';empty.classList.add('hidden');if(currentProduct)art.style.display='block';updateSizePreview()});scale.addEventListener('input',updateSizePreview);$('sizeSelect').addEventListener('change',e=>{$('customFields').classList.toggle('hidden',e.target.value!=='custom');scale.value=100;updateSizePreview()});['customW','customH','wallWidth','wallHeight','unit','wallHeightUnit'].forEach(id=>$(id).addEventListener('input',updateSizePreview));$('wallUnit').addEventListener('change',updateSizePreview);$('unit').addEventListener('change',updateSizePreview);window.addEventListener('resize',()=>{drawWallMarks();updateSizePreview()});$('framed').onclick=()=>setFrame(true);$('unframed').onclick=()=>setFrame(false);$('frameCategory').addEventListener('change',renderFrameChoices);$('mediumSelect').addEventListener('change',()=>{$('matOptions').classList.toggle('hidden',$('mediumSelect').value!=='paper');if($('frameCategory').value==='floater'&&$('mediumSelect').value==='paper')$('frameCategory').value='wood';applyMat();if(frameOn)renderFrameChoices();else updateSizePreview()});$('matSelect').addEventListener('change',applyMat);$('matWidth').addEventListener('change',applyMat);$('matBoard').addEventListener('change',applyMat);
 function position(x,y){art.style.left=x+'%';art.style.top=y+'%';art.style.transform='translate(-50%,-50%)'}function coords(e){const r=room.getBoundingClientRect();return{x:(e.clientX-r.left)/r.width*100,y:(e.clientY-r.top)/r.height*100}}art.addEventListener('pointerdown',e=>{if(!currentProduct||calibrationMode==='four')return;drag=coords(e);art.setPointerCapture(e.pointerId)});art.addEventListener('pointermove',e=>{if(!drag)return;const p=coords(e);position(Math.max(5,Math.min(95,p.x)),Math.max(5,Math.min(95,p.y)))});['pointerup','pointercancel','lostpointercapture'].forEach(n=>art.addEventListener(n,()=>drag=null));$('reset').onclick=()=>{position(50,29);scale.value=100;$('wallWidth').value='';$('wallUnit').value='inches';wallEdges=[];markingWall=false;setCalibrationMode('two');drawWallMarks();$('markWall').textContent='Mark two wall points';$('calibrationNote').textContent='Enter the real wall width, then mark its left and right edges on your uploaded photo.';setFrame(false);$('matSelect').value='none';applyMat();updateSizePreview()};position(50,29);$('matOptions').classList.add('hidden');
 
@@ -177,7 +180,7 @@ function setProduct(p){
  $('productThumb').removeAttribute('src');$('productThumb').alt=p.title||'Selected artwork';$('viewProduct').href=productUrl(p);
  artImg.onload=()=>{art.style.display='block';updateSizePreview();};
  artImg.onerror=()=>{art.style.display='none';status(`Artwork selected, but its image could not be loaded: ${p.title}.`,true);};
- if(p.image){artImg.src=p.image;}else{artImg.removeAttribute('src');art.style.display='none';status(`Artwork selected, but no catalogue image is available: ${p.title}.`,true);}
+ if(p.image){artImg.src=p.image;$('productThumb').src=p.image;}else{artImg.removeAttribute('src');$('productThumb').removeAttribute('src');art.style.display='none';status(`Artwork selected, but no catalogue image is available: ${p.title}.`,true);}
  const sel=$('sizeSelect'),variants=(p.variants||[]).filter(v=>parseSize(v.label||v.title));
  sel.innerHTML='';
  if(variants.length){variants.forEach(v=>{const label=v.label||v.title,o=document.createElement('option');o.value=label;o.textContent=label;sel.appendChild(o);});}
