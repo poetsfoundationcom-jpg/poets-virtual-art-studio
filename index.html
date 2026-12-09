@@ -232,29 +232,37 @@ function clearVisionOverlay(){
  if(visionOverlay){visionOverlay.remove();visionOverlay=null;}
 }
 function clearRoomAnalysis(){
- detectedFurniture=null;clearVisionOverlay();$('visionResults').classList.add('hidden');
+ detectedFurniture=null;clearVisionOverlay();$('visionResults').classList.add('hidden');$('recommendationResults').classList.add('hidden');
  setVisionStatus('Room analysis cleared. Your uploaded photograph remains on this device.');
 }
 function loadVisionLibrary(){
- if(window.cocoSsd&&window.tf)return Promise.resolve();
+ if(visionModel)return Promise.resolve(visionModel);
  if(visionLoading)return visionLoading;
- const addScript=(src)=>new Promise((resolve,reject)=>{
+ const addScript=(src,readyCheck)=>new Promise((resolve,reject)=>{
+   if(readyCheck())return resolve();
    const existing=[...document.scripts].find(x=>x.src===src);
-   if(existing){if(existing.dataset.loaded==='1')return resolve();existing.addEventListener('load',resolve,{once:true});existing.addEventListener('error',reject,{once:true});return;}
+   if(existing){
+     if(existing.dataset.loaded==='1'||readyCheck())return resolve();
+     existing.addEventListener('load',resolve,{once:true});
+     existing.addEventListener('error',()=>reject(Error('Could not download the on-device detection library.')),{once:true});
+     return;
+   }
    const script=document.createElement('script');script.src=src;script.async=true;
-   script.onload=()=>{script.dataset.loaded='1';resolve();};script.onerror=()=>reject(Error('Could not download the on-device detection library.'));
+   script.onload=()=>{script.dataset.loaded='1';resolve();};
+   script.onerror=()=>reject(Error('Could not download the on-device detection library.'));
    document.head.appendChild(script);
  });
  visionLoading=(async()=>{
    setVisionStatus('Preparing on-device room recognition. The computer-vision libraries are downloading for first use…');
-   await addScript('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js');
-   await addScript('https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js');
-   if(!window.cocoSsd)throw Error('The object-detection library did not initialize.');
+   await addScript('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js',()=>!!window.tf);
+   await addScript('https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js',()=>!!window.cocoSsd);
+   if(!window.cocoSsd||typeof window.cocoSsd.load!=='function')throw Error('The furniture-recognition library did not initialize correctly.');
    if(window.tf?.ready)await window.tf.ready();
    setVisionStatus('Loading the furniture-recognition model onto this device…');
    visionModel=await window.cocoSsd.load({base:'lite_mobilenet_v2'});
+   if(!visionModel||typeof visionModel.detect!=='function')throw Error('The furniture-recognition model loaded without a detection function.');
    return visionModel;
- })().catch(err=>{visionLoading=null;throw err;});
+ })().catch(err=>{visionLoading=null;visionModel=null;throw err;});
  return visionLoading;
 }
 function drawDetectionOverlay(box,label,score){
@@ -268,8 +276,9 @@ function drawDetectionOverlay(box,label,score){
  el.appendChild(tag);$('room').appendChild(el);visionOverlay=el;
 }
 function estimateDetectedFurnitureInches(prediction,g){
- const sofaWidthPhotoPx=prediction.bbox[2],wallWidthPhotoPx=g.horizontalSpan;
- if(!wallWidthPhotoPx||!g.realWallWidth)return null;
+ const sofaWidthPhotoPx=prediction.bbox[2];
+ const wallWidthPhotoPx=Math.abs(wallEdges[1].x-wallEdges[0].x)/100*photo.naturalWidth;
+ if(!wallWidthPhotoPx||!g.realWallWidth||!Number.isFinite(sofaWidthPhotoPx))return null;
  return {widthInches:sofaWidthPhotoPx/wallWidthPhotoPx*g.realWallWidth,widthPercentOfWall:sofaWidthPhotoPx/wallWidthPhotoPx*100};
 }
 async function analyzeRoomOnDevice(){
@@ -277,6 +286,7 @@ async function analyzeRoomOnDevice(){
  const g=calibrationGeometry();
  if(!g.valid){setVisionStatus('First enter the real wall width and height, then mark the left and right boundaries of the same flat wall. This measurement anchors the furniture estimate.',true);return;}
  const button=$('analyzeRoom');button.disabled=true;
+ detectedFurniture=null;clearVisionOverlay();$('visionResults').classList.add('hidden');$('recommendationResults').classList.add('hidden');
  try{
    const model=await loadVisionLibrary();
    setVisionStatus('Analyzing the room photograph on this device…');
@@ -293,6 +303,10 @@ async function analyzeRoomOnDevice(){
    if(!estimate||!Number.isFinite(estimate.widthInches)){
      setVisionStatus('Furniture was detected, but its size could not be related to the wall measurement. Check the wall marks and try again.',true);return;
    }
+   if(estimate.widthPercentOfWall<15||estimate.widthPercentOfWall>95||estimate.widthInches<24||estimate.widthInches>240){
+     detectedFurniture=null;clearVisionOverlay();$('visionResults').classList.add('hidden');
+     setVisionStatus('A sofa-like object was detected, but its estimated width is outside a reasonable furniture range. Check the wall marks or enter the sofa width manually.',true);return;
+   }
    detectedFurniture={label:chosen.class,score:chosen.score,bbox:chosen.bbox,widthInches:estimate.widthInches,widthPercentOfWall:estimate.widthPercentOfWall};
    drawDetectionOverlay(chosen.bbox,chosen.class,chosen.score);
    setVisionStatus(`Detected ${chosen.class}. Analysis was performed locally in your browser; the room photograph was not sent to an image-analysis service.`);
@@ -302,6 +316,7 @@ async function analyzeRoomOnDevice(){
    recommendSizesUsingFurniture(estimate.widthInches,'detected');
  }catch(err){
    console.error('On-device room analysis failed:',err);
+   detectedFurniture=null;clearVisionOverlay();$('visionResults').classList.add('hidden');$('recommendationResults').classList.add('hidden');
    setVisionStatus(`Room analysis could not run: ${err.message} You can still enter the measured sofa width manually and use Recommend sizes.`,true);
  }finally{button.disabled=false;}
 }
